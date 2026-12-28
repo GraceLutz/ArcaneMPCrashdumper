@@ -10,7 +10,7 @@ Indításkor magától megnyitja ezt a mappát:
 
 ## Más crashek megnyitása
 
-Húzd be az ablakba a crash mappáját, vagy a **ZIP** vagy **RAR** fájlt, amelyben van. Egyszerre többet is behúzhatsz. A jelszóval védett archívumot előbb ki kell csomagolni. A **Saját crashek** gomb visszavált a saját mappádra.
+A **ZIP vagy RAR megnyitása...** és a **Másik mappa...** gombbal nyithatod meg, vagy behúzhatod az ablakba. Egyszerre több archívum is megnyitható. A jelszóval védett archívumot előbb ki kell csomagolni. A **Saját crashek** gomb visszavált a saját mappádra.
 
 ## Mit mutat
 

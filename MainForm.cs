@@ -16,11 +16,11 @@ namespace ArcaneCrashOlvaso
         private string[] sources;
         private bool loading;
 
-        private readonly Label pathLabel = new Label { AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        private readonly Label pathLabel = new Label { AutoSize = true, Margin = new Padding(3, 3, 3, 6) };
         private readonly Label dropLabel = new Label
         {
-            Text = "Behúzhatsz ide mappát, ZIP-et vagy RAR-t is.", AutoSize = true, Anchor = AnchorStyles.Right,
-            ForeColor = SystemColors.GrayText, Margin = new Padding(3, 6, 3, 6),
+            Text = "Be is húzhatod az ablakba.", AutoSize = true, Anchor = AnchorStyles.Left,
+            ForeColor = SystemColors.GrayText, Margin = new Padding(8, 3, 3, 3),
         };
         private readonly ListView list = new ListView
         {
@@ -39,25 +39,22 @@ namespace ArcaneCrashOlvaso
         {
             this.sources = sources;
 
-            Text = "ArcaneMP Crash Olvasó";
+            Text = "ArcaneMP Crash Olvasó " + Application.ProductVersion;
             Font = new Font("Segoe UI", 9.75f);
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(1210, 640);
+            ClientSize = new Size(1100, 640);
             MinimumSize = new Size(880, 420);
             StartPosition = FormStartPosition.CenterScreen;
             KeyPreview = true;
-            AllowDrop = true;
 
             list.Columns.Add("Időpont", 150);
             list.Columns.Add("Probléma", 225);
 
             var refreshButton = MakeButton("Frissítés (F5)");
-            var browseButton = MakeButton("Másik mappa...");
-            var ownButton = MakeButton("Saját crashek");
 
             var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            buttons.Controls.AddRange(new Control[] { copyButton, exportButton, openButton, refreshButton, browseButton, ownButton });
+            buttons.Controls.AddRange(new Control[] { copyButton, exportButton, openButton, refreshButton });
 
             var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0) };
             right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -66,35 +63,38 @@ namespace ArcaneCrashOlvaso
             right.Controls.Add(reportBox, 0, 0);
             right.Controls.Add(buttons, 0, 1);
 
-            var header = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header.Controls.Add(pathLabel, 0, 0);
-            header.Controls.Add(dropLabel, 1, 0);
+            var archiveButton = MakeButton("ZIP vagy RAR megnyitása...");
+            var folderButton = MakeButton("Másik mappa...");
+            var ownButton = MakeButton("Saját crashek");
+            var header = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
+            header.Controls.AddRange(new Control[] { archiveButton, folderButton, ownButton, dropLabel });
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(8) };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(8) };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 405));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.Controls.Add(header, 0, 0);
             layout.SetColumnSpan(header, 2);
-            layout.Controls.Add(list, 0, 1);
-            layout.Controls.Add(right, 1, 1);
+            layout.Controls.Add(pathLabel, 0, 1);
+            layout.SetColumnSpan(pathLabel, 2);
+            layout.Controls.Add(list, 0, 2);
+            layout.Controls.Add(right, 1, 2);
             Controls.Add(layout);
 
             list.SelectedIndexChanged += (s, e) => ShowSelected();
             refreshButton.Click += (s, e) => Reload();
-            browseButton.Click += (s, e) => Browse();
+            archiveButton.Click += (s, e) => BrowseArchives();
+            folderButton.Click += (s, e) => BrowseFolder();
             copyButton.Click += (s, e) => CopySelected();
             exportButton.Click += (s, e) => ExportAll();
             ownButton.Click += (s, e) => Open(Program.OwnCrashes);
             openButton.Click += (s, e) => Process.Start("explorer.exe",
                 (File.Exists(Selected.Location) ? "/select," : "") + "\"" + Selected.Location + "\"");
-            DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
-            DragDrop += (s, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) Open(paths); };
             KeyDown += (s, e) => { if (e.KeyCode == Keys.F5) Reload(); };
             Shown += (s, e) => Reload();
+            FileDrop.Enable(this, Open);
         }
 
         private CrashReport Selected => list.SelectedItems.Count > 0 ? (CrashReport)list.SelectedItems[0].Tag : null;
@@ -121,8 +121,15 @@ namespace ArcaneCrashOlvaso
 
             List<string> problems = null;
             string[] paths = sources;
-            List<CrashReport> reports = await Task.Run(() => CrashLoader.Load(paths, out problems)); // a big archive takes seconds
-            loading = UseWaitCursor = false;
+            List<CrashReport> reports;
+            try
+            {
+                reports = await Task.Run(() => CrashLoader.Load(paths, out problems)); // a big archive takes seconds
+            }
+            finally
+            {
+                loading = UseWaitCursor = false;
+            }
 
             list.Items.AddRange(reports.Select(r =>
                 new ListViewItem(new[] { r.Time.ToString("yyyy.MM.dd HH:mm:ss"), r.Problem }) { Tag = r }).ToArray());
@@ -137,7 +144,7 @@ namespace ArcaneCrashOlvaso
 
             string problem = string.Join("\r\n\r\n", problems);
             if (list.Items.Count == 0)
-                reportBox.Text = problem + "\r\n\r\nHa máshol van a crash, húzd be ide a mappáját, vagy a ZIP vagy RAR fájlt.";
+                reportBox.Text = problem + "\r\n\r\nHa máshol van a crash, nyisd meg a fenti gombokkal, vagy húzd be ide a mappáját, ZIP vagy RAR fájlját.";
             else if (problems.Count > 0)
                 MessageBox.Show(this, problem, Text);
         }
@@ -178,7 +185,13 @@ namespace ArcaneCrashOlvaso
             }
         }
 
-        private void Browse()
+        private void BrowseArchives()
+        {
+            using (var dialog = new OpenFileDialog { Filter = "ZIP vagy RAR (*.zip;*.rar)|*.zip;*.rar", Multiselect = true })
+                if (dialog.ShowDialog(this) == DialogResult.OK) Open(dialog.FileNames);
+        }
+
+        private void BrowseFolder()
         {
             using (var dialog = new FolderBrowserDialog { Description = "Válaszd ki a Crashes mappát, vagy egyetlen crash mappáját." })
             {
