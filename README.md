@@ -24,7 +24,13 @@ A **Másolás** gomb a kijelölt crasht a vágólapra teszi, az **Összes menté
 
 ## Adatvédelem
 
-A crash fájlokban Epic-azonosító, felhasználónév és bejelentkezési kód is van. A program ezeket nem jeleníti meg, és nem is másolja ki. A program nem használ hálózatot, és a ZIP és RAR fájlokat a memóriában olvassa, nem csomagolja ki őket a lemezre. **Magát a crash mappát ne oszd meg nyilvánosan.**
+A crash fájlokban Epic-azonosító, felhasználónév és bejelentkezési kód is van. A program ezeket nem jeleníti meg, és nem is másolja ki. A program csak a frissítéshez használ hálózatot: lekéri a GitHubról a legújabb verziót, a crashekből semmit nem küld el. A ZIP és RAR fájlokat a memóriában olvassa, nem csomagolja ki őket a lemezre. **Magát a crash mappát ne oszd meg nyilvánosan.**
+
+## Frissítés
+
+Induláskor a program megnézi a [Releases](https://github.com/GraceLutz/ArcaneMPCrashdumper/releases) oldalt, és ha van újabb verzió, letölti és kicseréli magát. Az új verzió a következő indításkor fut.
+
+Új verzió kiadása: a `.csproj` fájlban növeld a `Version` értékét, majd készíts egy kiadást `v1.2.3` alakú címkével (tag), és csatold hozzá az exe-t vagy egy ZIP-et, amelyben az exe van.
 
 ## Fordítás
 

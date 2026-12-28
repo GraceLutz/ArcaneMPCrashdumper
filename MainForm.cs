@@ -22,6 +22,7 @@ namespace ArcaneCrashOlvaso
             Text = "Be is húzhatod az ablakba.", AutoSize = true, Anchor = AnchorStyles.Left,
             ForeColor = SystemColors.GrayText, Margin = new Padding(8, 3, 3, 3),
         };
+        private readonly LinkLabel updateLink = new LinkLabel { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(8, 3, 3, 3), Visible = false };
         private readonly ListView list = new ListView
         {
             Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
@@ -67,7 +68,7 @@ namespace ArcaneCrashOlvaso
             var folderButton = MakeButton("Másik mappa...");
             var ownButton = MakeButton("Saját crashek");
             var header = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            header.Controls.AddRange(new Control[] { archiveButton, folderButton, ownButton, dropLabel });
+            header.Controls.AddRange(new Control[] { archiveButton, folderButton, ownButton, dropLabel, updateLink });
 
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Padding = new Padding(8) };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 405));
@@ -94,6 +95,7 @@ namespace ArcaneCrashOlvaso
                 (File.Exists(Selected.Location) ? "/select," : "") + "\"" + Selected.Location + "\"");
             KeyDown += (s, e) => { if (e.KeyCode == Keys.F5) Reload(); };
             Shown += (s, e) => Reload();
+            Shown += (s, e) => UpdateProgram();
             FileDrop.Enable(this, Open);
         }
 
@@ -147,6 +149,31 @@ namespace ArcaneCrashOlvaso
                 reportBox.Text = problem + "\r\n\r\nHa máshol van a crash, nyisd meg a fenti gombokkal, vagy húzd be ide a mappáját, ZIP vagy RAR fájlját.";
             else if (problems.Count > 0)
                 MessageBox.Show(this, problem, Text);
+        }
+
+        private async void UpdateProgram()
+        {
+            Updater update = await Task.Run(Updater.Run);
+            if (update == null) return;
+
+            string version = update.Version.ToString();
+            if (update.Installed)
+            {
+                updateLink.Text = $"Frissítve: {version}. Újraindítás";
+                updateLink.LinkClicked += (s, e) =>
+                {
+                    Process.Start(Application.ExecutablePath);
+                    Close();
+                };
+            }
+            else
+            {
+                updateLink.Text = $"Új verzió: {version}. Letöltés";
+                updateLink.LinkClicked += (s, e) => Process.Start(Updater.DownloadPage);
+            }
+            int action = updateLink.Text.LastIndexOf(' ') + 1;
+            updateLink.LinkArea = new LinkArea(action, updateLink.Text.Length - action);
+            updateLink.Visible = true;
         }
 
         private void ShowSelected()

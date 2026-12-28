@@ -8,7 +8,7 @@
     <RootNamespace>ArcaneCrashOlvaso</RootNamespace>
     <AssemblyTitle>ArcaneMP Crash Olvasó</AssemblyTitle>
     <Product>ArcaneMP Crash Olvasó</Product>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DebugType>none</DebugType>
@@ -22,6 +22,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.IO.Compression" />
   </ItemGroup>
 
   <!-- The exe carries its libraries, so there is only one file to hand out. Program.cs loads them. -->
