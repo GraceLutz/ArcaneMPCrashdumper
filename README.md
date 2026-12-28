@@ -10,7 +10,7 @@ Indításkor magától megnyitja ezt a mappát:
 
 ## Más crashek megnyitása
 
-A **ZIP vagy RAR megnyitása...** és a **Másik mappa...** gombbal nyithatod meg, vagy behúzhatod az ablakba. Egyszerre több archívum is megnyitható. A jelszóval védett archívumot előbb ki kell csomagolni. A **Saját crashek** gomb visszavált a saját mappádra.
+A **ZIP vagy RAR megnyitása...** és a **Másik mappa...** gombbal nyithatod meg, vagy behúzhatod az ablakba. Egyszerre több archívum is megnyitható, és az is jó, ha a ZIP vagy RAR további ZIP és RAR fájlokat tartalmaz. A jelszóval védett archívumot előbb ki kell csomagolni. A **Saját crashek** gomb visszavált a saját mappádra.
 
 ## Mit mutat
 

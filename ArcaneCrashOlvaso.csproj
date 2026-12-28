@@ -8,7 +8,7 @@
     <RootNamespace>ArcaneCrashOlvaso</RootNamespace>
     <AssemblyTitle>ArcaneMP Crash Olvasó</AssemblyTitle>
     <Product>ArcaneMP Crash Olvasó</Product>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DebugType>none</DebugType>

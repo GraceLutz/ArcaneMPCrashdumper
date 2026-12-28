@@ -25,13 +25,6 @@ namespace ArcaneCrashOlvaso
             "ArcaneMP alatt ez több különböző gépen is előfordult, ezért elsőként a modokra vagy a játékra gyanakodj: próbálj ki " +
             "egy olyan szervert, amely nem kér modokat. Ha ott is összeomlik, jöhet a tuning kikapcsolása, majd egy másik driver.";
 
-        // Offsets are only valid for the build they were found in.
-        private const string KnownBugBuild = "1.0.2206568";
-        private const string KnownBugModule = "HogwartsLegacy.exe";
-
-        // Two copies of a loop that uses a failed lookup (-1) as an array index. Seen on three unrelated PCs.
-        private static readonly ulong[] MissingItemOffsets = { 0x1A2FBEE, 0x1A39D79 };
-
         private static readonly CrashExplanation MissingItem = new CrashExplanation(
             "Ismert játékhiba, nem a géped hibája",
             "A játék olyan elemet akart betölteni egy listából, amely nincs benne. Ugyanez több különböző gépen is előfordult, ezért " +
@@ -75,11 +68,10 @@ namespace ArcaneCrashOlvaso
                 "A lenti hibaüzenet írja le, mi volt a gond.")),
         };
 
-        public static CrashExplanation Explain(string evidence, bool outOfMemory, string gameBuild, MinidumpInfo dump)
+        public static CrashExplanation Explain(string evidence, bool outOfMemory, MinidumpInfo dump)
         {
             if (outOfMemory) return OutOfMemory;
-            if (gameBuild == KnownBugBuild && dump?.FaultModule == KnownBugModule &&
-                MissingItemOffsets.Any(offset => offset == dump.FaultOffset)) return MissingItem;
+            if (dump != null && dump.ReadsMissingItem && dump.FaultModule == "HogwartsLegacy.exe") return MissingItem;
             return Known.FirstOrDefault(k => Regex.IsMatch(evidence, k.Pattern, RegexOptions.IgnoreCase)).Explanation
                 ?? new CrashExplanation("Ismeretlen hiba", "");
         }

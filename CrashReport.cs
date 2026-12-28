@@ -51,8 +51,7 @@ namespace ArcaneCrashOlvaso
 
             bool outOfMemory = XmlValue(xml, "MemoryStats.bIsOOM") == "1";
             string thread = CrashedThread(xml);
-            CrashExplanation explanation = CrashExplainer.Explain($"{message} {dump?.CodeText} {crashType}", outOfMemory,
-                XmlValue(xml, "BuildVersion"), dump);
+            CrashExplanation explanation = CrashExplainer.Explain($"{message} {dump?.CodeText} {crashType}", outOfMemory, dump);
             Problem = explanation.Problem;
             advice = explanation.Advice;
 

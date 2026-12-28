@@ -22,6 +22,12 @@ namespace ArcaneCrashOlvaso
         // Enough to find ArcaneMP\Saved\Crashes\<crash> from the folder above, without searching a whole drive.
         private const int MaxFolderDepth = 4;
 
+        // Several crash archives packed into one, and one level to spare.
+        private const int MaxArchiveDepth = 2;
+
+        // Everything needed from a dump is in its first 2 MB. The other 200 MB is the game's memory, slow to unpack.
+        private const int DumpStart = 16 * 1024 * 1024;
+
         /// <summary>
         /// Reads every crash in the given folders and archives, newest first.
         /// <paramref name="problems"/> gets one message for each path that gave no crash.
@@ -34,22 +40,24 @@ namespace ArcaneCrashOlvaso
             {
                 try
                 {
+                    int before = problems.Count;
                     bool isFile = File.Exists(path);
                     if (!isFile && !Directory.Exists(path))
                     {
                         problems.Add("Ez a mappa vagy fájl nem létezik ezen a gépen:\r\n" + path);
                         continue;
                     }
-                    List<CrashReport> found = isFile ? FromArchive(path) : CrashFolders(path, MaxFolderDepth).Select(FromFolder).ToList();
-                    if (found.Count == 0) problems.Add("Nincs benne crash:\r\n" + path);
+                    List<CrashReport> found = isFile ? FromArchive(path, problems) : CrashFolders(path, MaxFolderDepth).Select(FromFolder).ToList();
+                    if (found.Count == 0 && problems.Count == before) problems.Add("Nincs benne crash:\r\n" + path);
                     reports.AddRange(found);
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    problems.Add("Nem sikerült beolvasni:\r\n" + path + "\r\n" + e.Message);
+                    problems.Add(Unreadable(path, e));
                 }
             }
-            return reports.OrderByDescending(r => r.Time).ToList();
+            // The same crash is easily sent twice, and would otherwise count twice.
+            return reports.GroupBy(r => r.ToText()).Select(same => same.First()).OrderByDescending(r => r.Time).ToList();
         }
 
         private static List<string> CrashFolders(string folder, int depth)
@@ -92,33 +100,64 @@ namespace ArcaneCrashOlvaso
         private static IOException PasswordProtected() =>
             new IOException("A fájl jelszóval védett. Csomagold ki, és a kicsomagolt mappát húzd be.");
 
-        private static List<CrashReport> FromArchive(string path)
+        private static List<CrashReport> FromArchive(string path, List<string> problems)
         {
             var crashes = new Dictionary<string, CrashFiles>(StringComparer.OrdinalIgnoreCase);
+            ReadArchive(() => ArchiveFactory.OpenArchive(path), path, MaxArchiveDepth, crashes, problems);
+            return crashes.Values.Select(crash => crash.ToReport(path, File.GetLastWriteTime(path))).ToList();
+        }
 
-            void Read(IEntry entry, Func<Stream> open)
+        /// <param name="path">Where the archive is, for messages and to keep its crashes apart from those in other archives.</param>
+        /// <param name="depth">How many more levels of archives inside archives to open.</param>
+        private static void ReadArchive(
+            Func<IArchive> openArchive, string path, int depth, Dictionary<string, CrashFiles> crashes, List<string> problems)
+        {
+            void Read(ArchiveType type, IEntry entry, Func<Stream> open)
             {
-                if (entry.IsDirectory || entry.Key == null || !IsCrashFile(entry.Key)) return;
+                if (entry.IsDirectory || entry.Key == null) return;
+                bool isArchive = depth > 0 && IsArchive(entry.Key);
+                if (!isArchive && !IsCrashFile(entry.Key)) return;
                 if (entry.IsEncrypted) throw PasswordProtected();
-                string folder = entry.Key.Substring(0, entry.Key.Length - FileName(entry.Key).Length);
+
+                string inner = path + "\\" + entry.Key;
+                if (isArchive)
+                {
+                    using (Stream content = open())
+                    using (var memory = new MemoryStream())
+                    {
+                        content.CopyTo(memory);
+                        memory.Position = 0;
+                        try
+                        {
+                            ReadArchive(() => ArchiveFactory.OpenArchive(memory), inner, depth - 1, crashes, problems);
+                        }
+                        catch (IOException e)
+                        {
+                            problems.Add(Unreadable(inner, e)); // the other archives next to it can still be fine
+                        }
+                    }
+                    return;
+                }
+                string folder = inner.Substring(0, inner.Length - FileName(inner).Length);
                 if (!crashes.TryGetValue(folder, out CrashFiles crash)) crashes.Add(folder, crash = new CrashFiles());
-                crash.Add(entry.Key, open);
+                // The RAR reader mixes up the files that follow one it did not finish.
+                crash.Add(entry.Key, open, readToEnd: type == ArchiveType.Rar);
             }
 
             try
             {
-                using (IArchive archive = ArchiveFactory.OpenArchive(path))
+                using (IArchive archive = openArchive())
                 {
                     if (archive.IsSolid)
                     {
                         // Opening one entry of a solid archive unpacks everything before it, so go through it once.
                         using (IReader reader = archive.ExtractAllEntries())
                             while (reader.MoveToNextEntry())
-                                Read(reader.Entry, reader.OpenEntryStream);
+                                Read(archive.Type, reader.Entry, reader.OpenEntryStream);
                     }
                     else
                     {
-                        foreach (IArchiveEntry entry in archive.Entries) Read(entry, entry.OpenEntryStream);
+                        foreach (IArchiveEntry entry in archive.Entries) Read(archive.Type, entry, entry.OpenEntryStream);
                     }
                 }
             }
@@ -126,13 +165,17 @@ namespace ArcaneCrashOlvaso
             {
                 throw PasswordProtected();
             }
-            catch (Exception e) when (!(e is IOException || e is UnauthorizedAccessException || e is OutOfMemoryException))
+            catch (Exception e) when (!(e is IOException || e is UnauthorizedAccessException))
             {
                 // A damaged archive can fail anywhere inside the library, not only with its own exceptions.
                 throw new IOException("Ez nem ZIP vagy RAR fájl, vagy sérült. Ha letöltötted, próbáld újra letölteni.", e);
             }
-            return crashes.Values.Select(crash => crash.ToReport(path, File.GetLastWriteTime(path))).ToList();
         }
+
+        private static string Unreadable(string path, Exception e) => "Nem sikerült beolvasni:\r\n" + path + "\r\n" + e.Message;
+
+        private static bool IsArchive(string path) =>
+            path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".rar", StringComparison.OrdinalIgnoreCase);
 
         private static string FileName(string path) => path.Substring(path.LastIndexOfAny(new[] { '/', '\\' }) + 1);
 
@@ -153,12 +196,13 @@ namespace ArcaneCrashOlvaso
             private string userData = "";
             private MinidumpInfo dump;
 
-            public void Add(string path, Func<Stream> open)
+            /// <param name="readToEnd">Read the whole file even when only its start is needed.</param>
+            public void Add(string path, Func<Stream> open, bool readToEnd = false)
             {
                 string name = FileName(path);
                 if (name.Equals(ContextFile, StringComparison.OrdinalIgnoreCase)) context = ReadText(open);
                 else if (name.Equals(UserDataFile, StringComparison.OrdinalIgnoreCase)) userData = ReadText(open);
-                else if (dump == null) dump = ReadDump(open, IsPackedDump(name)); // the packed dump is a copy of the other one
+                else if (dump == null) dump = ReadDump(open, IsPackedDump(name), readToEnd); // the packed dump is a copy of the other one
             }
 
             public CrashReport ToReport(string location, DateTime saved) => new CrashReport(location, context, userData, dump, saved);
@@ -169,18 +213,20 @@ namespace ArcaneCrashOlvaso
                     return reader.ReadToEnd();
             }
 
-            private static MinidumpInfo ReadDump(Func<Stream> open, bool packed)
+            private static MinidumpInfo ReadDump(Func<Stream> open, bool packed, bool readToEnd)
             {
                 try
                 {
                     using (Stream file = open())
                     {
                         if (file.CanSeek && !packed) return MinidumpInfo.Read(file);
-                        using (Stream content = packed ? new GZipStream(file, CompressionMode.Decompress) : file)
-                        using (var memory = new MemoryStream())
+                        try
                         {
-                            content.CopyTo(memory);
-                            return MinidumpInfo.Read(memory);
+                            return MinidumpInfo.Read(ReadStart(packed ? new GZipStream(file, CompressionMode.Decompress, leaveOpen: true) : file));
+                        }
+                        finally
+                        {
+                            if (readToEnd) file.CopyTo(Stream.Null);
                         }
                     }
                 }
@@ -189,6 +235,14 @@ namespace ArcaneCrashOlvaso
                 {
                     return null; // the text files still describe the crash without the dump
                 }
+            }
+
+            private static MemoryStream ReadStart(Stream dump)
+            {
+                var start = new byte[DumpStart];
+                int length = 0;
+                for (int read; (read = dump.Read(start, length, start.Length - length)) > 0;) length += read;
+                return new MemoryStream(start, 0, length);
             }
         }
     }

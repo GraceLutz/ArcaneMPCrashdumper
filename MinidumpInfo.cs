@@ -17,13 +17,14 @@ namespace ArcaneCrashOlvaso
         // Unreal raises these itself, so the faulting address is only its own RaiseException call.
         private const uint UnrealAssert = 0x4000;
         private const uint UnrealGpuCrash = 0x8000;
+        private const uint AccessViolation = 0xC0000005;
 
         private static readonly Dictionary<uint, string> CodeNames = new Dictionary<uint, string>
         {
             [UnrealAssert] = "a motor saját leállítása (assert)",
             [UnrealGpuCrash] = "a motor saját leállítása (GPU-hiba)",
             [0x80000003] = "EXCEPTION_BREAKPOINT",
-            [0xC0000005] = "EXCEPTION_ACCESS_VIOLATION",
+            [AccessViolation] = "EXCEPTION_ACCESS_VIOLATION",
             [0xC0000006] = "EXCEPTION_IN_PAGE_ERROR",
             [0xC000001D] = "EXCEPTION_ILLEGAL_INSTRUCTION",
             [0xC0000094] = "EXCEPTION_INT_DIVIDE_BY_ZERO",
@@ -44,6 +45,12 @@ namespace ArcaneCrashOlvaso
 
         /// <summary>Offset of the faulting address in its module; null when <see cref="FaultModule"/> is empty.</summary>
         public ulong? FaultOffset { get; private set; }
+
+        /// <summary>
+        /// True when the crash read item -1 of a list: the game looked something up, did not find it, and used the
+        /// "not found" answer as a position. The address of that code is no help, because it changes with every update.
+        /// </summary>
+        public bool ReadsMissingItem { get; private set; }
 
         /// <summary>Version of the ArcaneMP client that was loaded; empty when it was not.</summary>
         public string ArcaneVersion { get; private set; } = "";
@@ -86,8 +93,26 @@ namespace ArcaneCrashOlvaso
                 info.FaultModule = faulting.Name;
                 info.FaultVersion = faulting.Version;
                 info.FaultOffset = address - faulting.Start;
+                info.ReadsMissingItem = info.code == AccessViolation && FindMissingItem(reader, exceptionAt);
             }
             return info;
+        }
+
+        private static bool FindMissingItem(BinaryReader reader, long exceptionAt)
+        {
+            const int accessedAddressAt = 48, contextAt = 164; // in the exception stream
+            const int raxAt = 0x78, rdxAt = 0x88; // in the x64 thread context
+
+            Stream stream = reader.BaseStream;
+            stream.Position = exceptionAt + accessedAddressAt;
+            ulong accessed = reader.ReadUInt64();
+            stream.Position = exceptionAt + contextAt;
+            long context = reader.ReadUInt32();
+            stream.Position = context + raxAt;
+            ulong list = reader.ReadUInt64();
+            stream.Position = context + rdxAt;
+            long item = reader.ReadInt64();
+            return item == -1 && accessed == list - 8; // the items are 8 bytes each
         }
 
         private static List<Module> ReadModules(BinaryReader reader, long modulesAt)
