@@ -75,7 +75,8 @@ namespace ArcaneCrashOlvaso
 
             bool outOfMemory = XmlValue(xml, "MemoryStats.bIsOOM") == "1";
             string thread = CrashedThread(xml);
-            CrashExplanation explanation = CrashExplainer.Explain($"{message} {dump?.CodeText} {crashType}", outOfMemory);
+            CrashExplanation explanation = CrashExplainer.Explain($"{message} {dump?.CodeText} {crashType}", outOfMemory,
+                XmlValue(xml, "BuildVersion"), dump);
             Problem = explanation.Problem;
             advice = explanation.Advice;
 
@@ -90,6 +91,7 @@ namespace ArcaneCrashOlvaso
             AddDetail("Processzor", XmlValue(xml, "Misc.CPUBrand"));
             AddDetail("Windows", XmlValue(xml, "Misc.OSVersionMajor"));
             AddDetail("Játékverzió", XmlValue(xml, "BuildVersion"));
+            AddDetail("ArcaneMP verzió", dump?.ArcaneVersion ?? "");
 
             string[] mods = JsonValue(json, "ModsActive").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             if (mods.Length > 0) AddDetail($"Aktív modok ({mods.Length} db, azonosító)", string.Join(", ", mods.Select(m => m.Trim())));

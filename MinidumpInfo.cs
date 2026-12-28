@@ -38,11 +38,19 @@ namespace ArcaneCrashOlvaso
 
         public string CodeText => $"0x{code:X8}" + (CodeNames.TryGetValue(code, out string name) ? $" ({name})" : "");
 
-        /// <summary>"module.dll (version) + 0xoffset", or empty when the address says nothing about the cause.</summary>
-        public string FaultLocation { get; private set; } = "";
+        /// <summary>File the crash happened in; empty when the address says nothing about the cause.</summary>
+        public string FaultModule { get; private set; } = "";
 
-        /// <summary>Offset of the faulting address in its module; null when <see cref="FaultLocation"/> is empty.</summary>
+        public string FaultVersion { get; private set; } = "";
+
+        /// <summary>Offset of the faulting address in its module; null when <see cref="FaultModule"/> is empty.</summary>
         public ulong? FaultOffset { get; private set; }
+
+        /// <summary>Version of the ArcaneMP client that was loaded; empty when it was not.</summary>
+        public string ArcaneVersion { get; private set; } = "";
+
+        public string FaultLocation => FaultOffset == null ? ""
+            : FaultModule + (FaultVersion.Length > 0 ? $" ({FaultVersion})" : "") + $" + 0x{FaultOffset:X}";
 
         /// <summary>Reads the dump in a crash folder; null when there is none or it is damaged.</summary>
         public static MinidumpInfo FromFolder(string folder)
@@ -97,38 +105,51 @@ namespace ArcaneCrashOlvaso
             var info = new MinidumpInfo { code = reader.ReadUInt32() };
             stream.Position = exceptionAt + 24;
             ulong address = reader.ReadUInt64();
-            if (modulesAt >= 0 && info.code != UnrealAssert && info.code != UnrealGpuCrash)
-                info.Locate(reader, modulesAt, address);
+            List<Module> modules = modulesAt < 0 ? new List<Module>() : ReadModules(reader, modulesAt);
+
+            info.ArcaneVersion = modules.FirstOrDefault(m => m.Name.Equals("ArcaneMPClient.dll", StringComparison.OrdinalIgnoreCase))?.Version ?? "";
+            Module faulting = modules.FirstOrDefault(m => address >= m.Start && address - m.Start < m.Size);
+            if (faulting != null && info.code != UnrealAssert && info.code != UnrealGpuCrash)
+            {
+                info.FaultModule = faulting.Name;
+                info.FaultVersion = faulting.Version;
+                info.FaultOffset = address - faulting.Start;
+            }
             return info;
         }
 
-        private void Locate(BinaryReader reader, long modulesAt, ulong address)
+        private static List<Module> ReadModules(BinaryReader reader, long modulesAt)
         {
             Stream stream = reader.BaseStream;
             stream.Position = modulesAt;
             uint count = Math.Min(reader.ReadUInt32(), 4096);
+            var modules = new List<Module>();
             for (uint i = 0; i < count; i++)
             {
                 stream.Position = modulesAt + 4 + (long)ModuleRecordSize * i;
-                ulong start = reader.ReadUInt64();
-                uint size = reader.ReadUInt32();
-                if (address < start || address - start >= size) continue;
-
+                var module = new Module { Start = reader.ReadUInt64(), Size = reader.ReadUInt32() };
                 reader.ReadUInt64(); // checksum and timestamp
                 uint nameAt = reader.ReadUInt32();
                 reader.ReadUInt64(); // version signature and structure version
                 uint high = reader.ReadUInt32(), low = reader.ReadUInt32();
+                if (high != 0 || low != 0) module.Version = $"{high >> 16}.{high & 0xFFFF}.{low >> 16}.{low & 0xFFFF}";
 
                 stream.Position = nameAt;
                 int length = (int)Math.Min(reader.ReadUInt32(), 1024);
                 string path = Encoding.Unicode.GetString(reader.ReadBytes(length));
                 // Only the file name: the full path can hold the Windows user name.
-                string name = path.Substring(path.LastIndexOf('\\') + 1);
-                string version = high == 0 && low == 0 ? "" : $" ({high >> 16}.{high & 0xFFFF}.{low >> 16}.{low & 0xFFFF})";
-                FaultOffset = address - start;
-                FaultLocation = $"{name}{version} + 0x{FaultOffset:X}";
-                return;
+                module.Name = path.Substring(path.LastIndexOf('\\') + 1);
+                modules.Add(module);
             }
+            return modules;
+        }
+
+        private sealed class Module
+        {
+            public ulong Start;
+            public uint Size;
+            public string Name = "";
+            public string Version = "";
         }
     }
 }

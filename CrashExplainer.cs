@@ -22,8 +22,21 @@ namespace ArcaneCrashOlvaso
     internal static class CrashExplainer
     {
         private const string GpuAdvice =
-            "Lehetséges okok: instabil videókártya (tuning, túlmelegedés, tápellátás), hibás driver vagy egy grafikai mod. " +
-            "Próbáld ki egyenként: tuning kikapcsolása, másik driver, játék modok nélkül.";
+            "ArcaneMP alatt ez több különböző gépen is előfordult, ezért elsőként a modokra vagy a játékra gyanakodj: próbálj ki " +
+            "egy olyan szervert, amely nem kér modokat. Ha ott is összeomlik, jöhet a tuning kikapcsolása, majd egy másik driver.";
+
+        // Offsets are only valid for the build they were found in.
+        private const string KnownBugBuild = "1.0.2206568";
+        private const string KnownBugModule = "HogwartsLegacy.exe";
+
+        // Two copies of a loop that uses a failed lookup (-1) as an array index. Seen on three unrelated PCs.
+        private static readonly ulong[] MissingItemOffsets = { 0x1A2FBEE, 0x1A39D79 };
+
+        private static readonly CrashExplanation MissingItem = new CrashExplanation(
+            "Ismert játékhiba, nem a géped hibája",
+            "A játék olyan elemet akart betölteni egy listából, amely nincs benne. Ugyanez több különböző gépen is előfordult, ezért " +
+            "driver vagy beállítás nem segít rajta: a játékban, az ArcaneMP-ben vagy egy modban kell kijavítani. Addig próbálj ki egy " +
+            "olyan szervert, amely nem kér modokat.");
 
         private static readonly CrashExplanation OutOfMemory = new CrashExplanation(
             "Elfogyott a memória",
@@ -43,7 +56,7 @@ namespace ArcaneCrashOlvaso
             (@"EXCEPTION_ACCESS_VIOLATION", new CrashExplanation(
                 "Programhiba (rossz memóriacím)",
                 "A játék, az ArcaneMP vagy egy mod olyan memóriát akart használni, amelyet nem lehet. A hiba helye a részleteknél " +
-                "látszik; ha az a HogwartsLegacy.exe, attól még egy mod is okozhatta. Ha ismétlődik, próbáld modok nélkül.")),
+                "látszik; ha az a HogwartsLegacy.exe, attól még egy mod is okozhatta. Ha ismétlődik, próbálj ki egy olyan szervert, amely nem kér modokat.")),
             (@"EXCEPTION_STACK_OVERFLOW", new CrashExplanation(
                 "Programhiba (végtelen ismétlődés)",
                 "Betelt a program hívási verme. Ezt a játék vagy egy mod hibája okozza.")),
@@ -62,9 +75,11 @@ namespace ArcaneCrashOlvaso
                 "A lenti hibaüzenet írja le, mi volt a gond.")),
         };
 
-        public static CrashExplanation Explain(string evidence, bool outOfMemory)
+        public static CrashExplanation Explain(string evidence, bool outOfMemory, string gameBuild, MinidumpInfo dump)
         {
             if (outOfMemory) return OutOfMemory;
+            if (gameBuild == KnownBugBuild && dump?.FaultModule == KnownBugModule &&
+                MissingItemOffsets.Any(offset => offset == dump.FaultOffset)) return MissingItem;
             return Known.FirstOrDefault(k => Regex.IsMatch(evidence, k.Pattern, RegexOptions.IgnoreCase)).Explanation
                 ?? new CrashExplanation("Ismeretlen hiba", "");
         }

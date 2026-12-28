@@ -13,7 +13,7 @@ Indításkor magától megnyitja ezt a mappát:
 - egyszerű szavakkal, hogy mi a probléma, és mit érdemes kipróbálni
 - az eredeti hibaüzenet
 - hibakód, és ha megállapítható, a fájl, amelyben a hiba történt (a `.dmp` fájlból)
-- futásidő, szabad memória, videókártya, driver, aktív modok azonosítói
+- futásidő, szabad memória, videókártya, driver, ArcaneMP-verzió, aktív modok azonosítói
 - hívási lánc
 
 A **Másolás** gomb a kijelölt crasht a vágólapra teszi, az **Összes mentése...** az összeset egy szövegfájlba írja.
