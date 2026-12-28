@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+*.exe
+
+# Crash fájlok: Epic-azonosító és bejelentkezési kód is van bennük
+Crashes/
+*.runtime-xml
+CrashUserData.json
+*.dmp
+*.dmp.gzip
+*.rar
+
+# Aláíró kulcsok
+*.pem
+*.pfx
+*.key
