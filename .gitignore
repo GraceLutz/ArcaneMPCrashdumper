@@ -10,6 +10,7 @@ CrashUserData.json
 *.dmp
 *.dmp.gzip
 *.rar
+*.zip
 
 # Aláíró kulcsok
 *.pem

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
 
@@ -52,35 +51,8 @@ namespace ArcaneCrashOlvaso
         public string FaultLocation => FaultOffset == null ? ""
             : FaultModule + (FaultVersion.Length > 0 ? $" ({FaultVersion})" : "") + $" + 0x{FaultOffset:X}";
 
-        /// <summary>Reads the dump in a crash folder; null when there is none or it is damaged.</summary>
-        public static MinidumpInfo FromFolder(string folder)
-        {
-            string dump = Directory.GetFiles(folder, "*.dmp").FirstOrDefault(path => path.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase));
-            string packed = Directory.GetFiles(folder, "*.dmp.gzip").FirstOrDefault();
-            try
-            {
-                if (dump != null)
-                    using (var file = Open(dump))
-                        return Parse(file);
-                if (packed != null)
-                    using (var gzip = new GZipStream(Open(packed), CompressionMode.Decompress))
-                    using (var memory = new MemoryStream())
-                    {
-                        gzip.CopyTo(memory);
-                        return Parse(memory);
-                    }
-            }
-            catch (Exception e) when (e is IOException || e is InvalidDataException || e is ArgumentException || e is UnauthorizedAccessException)
-            {
-                // The text files still describe the crash without the dump.
-            }
-            return null;
-        }
-
-        private static FileStream Open(string path) =>
-            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-
-        private static MinidumpInfo Parse(Stream stream)
+        /// <summary>Reads a dump from a seekable stream; null when it is not a dump. Throws when it is cut off.</summary>
+        public static MinidumpInfo Read(Stream stream)
         {
             var reader = new BinaryReader(stream, Encoding.Unicode);
             stream.Position = 0;

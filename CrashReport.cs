@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -10,13 +9,11 @@ using System.Web.Script.Serialization;
 namespace ArcaneCrashOlvaso
 {
     /// <summary>
-    /// One Unreal crash folder. Only the fields named here are read: the same files also hold
+    /// One Unreal crash. Only the fields named here are read: the same files also hold
     /// login tokens and account ids, which must never reach the window, the clipboard or an export.
     /// </summary>
     internal sealed class CrashReport
     {
-        private const string ContextFile = "CrashContext.runtime-xml";
-        private const string UserDataFile = "CrashUserData.json";
         private const string Separator = "────────────────────────────────────────────────────────────";
 
         private string crashType = "";
@@ -25,47 +22,26 @@ namespace ArcaneCrashOlvaso
         private string callStack = "";
         private readonly List<string> details = new List<string>();
 
-        public string Folder { get; private set; }
-        public DateTime Time { get; private set; }
+        public string Location { get; }
+        public DateTime Time { get; }
 
         /// <summary>What went wrong in a few words, for the list and for counting repeats.</summary>
         public string Problem { get; private set; }
 
-        private static bool IsCrashFolder(string folder) =>
-            File.Exists(Path.Combine(folder, ContextFile)) || File.Exists(Path.Combine(folder, UserDataFile)) ||
-            Directory.GetFiles(folder, "*.dmp*").Length > 0;
-
-        /// <summary>Reads every crash below <paramref name="root"/>, newest first. The root may itself be a crash folder.</summary>
-        public static List<CrashReport> LoadAll(string root)
+        private CrashReport(string location, DateTime time)
         {
-            var folders = IsCrashFolder(root) ? new[] { root } : Directory.GetDirectories(root);
-            return folders.Where(IsCrashFolder).Select(Load).OrderByDescending(r => r.Time).ToList();
+            Location = location;
+            Time = time;
         }
 
-        private static CrashReport Load(string folder)
+        /// <param name="location">The folder or archive the crash is in.</param>
+        /// <param name="xml">Text of CrashContext.runtime-xml; empty when missing.</param>
+        /// <param name="json">Text of CrashUserData.json; empty when missing.</param>
+        /// <param name="dump">Null when there is no readable dump.</param>
+        /// <param name="saved">Used when the crash does not say when it happened.</param>
+        public CrashReport(string location, string xml, string json, MinidumpInfo dump, DateTime saved)
+            : this(location, CrashTime(xml) ?? saved)
         {
-            var report = new CrashReport { Folder = folder };
-            try
-            {
-                report.Read();
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                // The game may still be writing the folder; one unreadable crash must not hide the others.
-                report.Time = Directory.GetLastWriteTime(folder);
-                report.Problem = "Nem olvasható crash";
-                report.errorMessage = "Ezt a crasht nem sikerült beolvasni: " + HideUserName(e.Message);
-            }
-            return report;
-        }
-
-        private void Read()
-        {
-            string xml = ReadShared(Path.Combine(Folder, ContextFile));
-            string json = ReadShared(Path.Combine(Folder, UserDataFile));
-            MinidumpInfo dump = MinidumpInfo.FromFolder(Folder);
-
-            Time = CrashTime(xml) ?? Directory.GetLastWriteTime(Folder);
             crashType = FirstNonEmpty(XmlValue(xml, "CrashType"), JsonValue(json, "CrashType"));
 
             // Both files hold the same message, but only the JSON keeps its line breaks.
@@ -99,6 +75,12 @@ namespace ArcaneCrashOlvaso
             callStack = string.Join(Environment.NewLine, CallStack(xml, thread, dump?.FaultOffset));
         }
 
+        public static CrashReport Unreadable(string location, DateTime saved, string reason) => new CrashReport(location, saved)
+        {
+            Problem = "Nem olvasható crash",
+            errorMessage = "Ezt a crasht nem sikerült beolvasni: " + HideUserName(reason),
+        };
+
         private void AddDetail(string name, string value)
         {
             if (value.Length > 0) details.Add(name + ": " + value);
@@ -131,14 +113,6 @@ namespace ArcaneCrashOlvaso
         private static void AddSection(StringBuilder text, string title, string body)
         {
             if (body.Length > 0) text.AppendLine().AppendLine(title).AppendLine(body);
-        }
-
-        private static string ReadShared(string path)
-        {
-            if (!File.Exists(path)) return "";
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var reader = new StreamReader(stream, Encoding.UTF8))
-                return reader.ReadToEnd();
         }
 
         // A crashing game can leave a truncated file, which a real XML or JSON parser would reject whole.

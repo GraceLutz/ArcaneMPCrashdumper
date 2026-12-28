@@ -8,6 +8,10 @@ Indításkor magától megnyitja ezt a mappát:
 %LOCALAPPDATA%\Hogwarts Legacy\ArcaneMP\Saved\Crashes
 ```
 
+## Más crashek megnyitása
+
+Húzd be az ablakba a crash mappáját, vagy a **ZIP** vagy **RAR** fájlt, amelyben van. Egyszerre többet is behúzhatsz. A jelszóval védett archívumot előbb ki kell csomagolni. A **Saját crashek** gomb visszavált a saját mappádra.
+
 ## Mit mutat
 
 - egyszerű szavakkal, hogy mi a probléma, és mit érdemes kipróbálni
@@ -20,7 +24,7 @@ A **Másolás** gomb a kijelölt crasht a vágólapra teszi, az **Összes menté
 
 ## Adatvédelem
 
-A crash fájlokban Epic-azonosító, felhasználónév és bejelentkezési kód is van. A program ezeket nem jeleníti meg, és nem is másolja ki. A program nem használ hálózatot. **Magát a crash mappát ne oszd meg nyilvánosan.**
+A crash fájlokban Epic-azonosító, felhasználónév és bejelentkezési kód is van. A program ezeket nem jeleníti meg, és nem is másolja ki. A program nem használ hálózatot, és a ZIP és RAR fájlokat a memóriában olvassa, nem csomagolja ki őket a lemezre. **Magát a crash mappát ne oszd meg nyilvánosan.**
 
 ## Fordítás
 
@@ -30,4 +34,4 @@ A crash fájlokban Epic-azonosító, felhasználónév és bejelentkezési kód 
 dotnet build -c Release
 ```
 
-Az elkészült `ArcaneCrashOlvaso.exe` a `bin\Release\net48` mappába kerül. A futtatáshoz a Windows 10/11 beépített .NET Framework 4.8-as verziója elég.
+Az elkészült `ArcaneCrashOlvaso.exe` a `bin\Release\net48` mappába kerül. Egyetlen fájl, a használt könyvtárak benne vannak (lásd `THIRD-PARTY-NOTICES.txt`). A futtatáshoz a Windows 10/11 beépített .NET Framework 4.8-as verziója elég.
